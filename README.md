@@ -2,6 +2,8 @@
 
 Live traffic density controller and Traffic Jam tuner for **Assetto Corsa EVO — Free Roam (Single Player)**.
 
+![AC-MAXTraffic in Assetto Corsa EVO Free Roam](docs/traffic-jam-screenshot.jpg)
+
 > **Important Notice:** This tool is built strictly for **Single Player Free Roam**. **Do not use it in online multiplayer sessions.** No game files on disk are ever modified — all changes happen strictly in RAM and are 100% reversible via **Reset Stock** or by restarting the game.
 
 ---
