@@ -4,6 +4,8 @@ Live traffic density controller and Traffic Jam tuner for **Assetto Corsa EVO �
 
 ![AC-MAXTraffic in Assetto Corsa EVO Free Roam](docs/traffic-jam-screenshot.jpg)
 
+**Community & Downloads:** [OverTake.gg](https://www.overtake.gg/downloads/ac-maxtraffic.89650/) · [Reddit (`r/assettocorsaevo`)](https://www.reddit.com/r/assettocorsaevo/comments/1ygr1c7/tool_acmaxtraffic_unlock_up_to_125_live_ai/) · [GitHub Releases](https://github.com/fonsecajr/AC-MAXTraffic/releases) · Companion app for circuits: [ACE-TrackDay](https://github.com/fonsecajr/ACE-TrackDay)
+
 > **Important Notice:** This tool is built strictly for **Single Player Free Roam**. **Do not use it in online multiplayer sessions.** No game files on disk are ever modified — all changes happen strictly in RAM and are 100% reversible via **Reset Stock** or by restarting the game.
 
 ---
