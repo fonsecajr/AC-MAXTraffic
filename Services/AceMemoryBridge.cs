@@ -94,7 +94,14 @@ public sealed class AceMemoryBridge
 
         try
         {
-            var p = procs[0];
+            // Prefer the active game process (has a visible window, highest memory / newest)
+            // so a leftover zombie AssettoCorsaEVO.exe never hijacks attachment.
+            var p = procs
+                .OrderByDescending(x => x.MainWindowHandle != IntPtr.Zero)
+                .ThenByDescending(x => SafeWorkingSet(x))
+                .ThenByDescending(x => SafeStartTime(x))
+                .First();
+
             var snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, (uint)p.Id);
             if (snap == IntPtr.Zero || snap == new IntPtr(-1))
                 return null;
@@ -119,6 +126,16 @@ public sealed class AceMemoryBridge
         }
 
         return null;
+    }
+
+    private static long SafeWorkingSet(Process p)
+    {
+        try { return p.WorkingSet64; } catch { return 0; }
+    }
+
+    private static DateTime SafeStartTime(Process p)
+    {
+        try { return p.StartTime; } catch { return DateTime.MinValue; }
     }
 
     public static TrafficProfile? ReadLiveProfile(AttachedProcessInfo proc, ScanResult scan)
