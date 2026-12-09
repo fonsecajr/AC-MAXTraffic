@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+flag_cache.json
+user_profile.json
+verify_scan.log
+release_dist/
+*.zip

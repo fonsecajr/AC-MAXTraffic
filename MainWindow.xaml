@@ -1,0 +1,126 @@
+﻿<Window x:Class="AceTraffic.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AC-MAXTraffic"
+        Width="780" Height="510"
+        MinWidth="740" MinHeight="480"
+        ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgDeep}"
+        Foreground="{StaticResource TextPrimary}"
+        FontFamily="Segoe UI">
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- HEADER -->
+        <Grid Grid.Row="0" Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="4" Height="22" Background="{StaticResource AccentRed}" CornerRadius="2" Margin="0,0,10,0"/>
+                    <TextBlock Text="AC-MAXTRAFFIC" FontSize="19" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
+                </StackPanel>
+                <TextBlock x:Name="ExePathText" Text="Scanning AssettoCorsaEVO.exe..." FontSize="11" Foreground="{StaticResource TextMuted}" Margin="14,3,0,0" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Background="#141C24" BorderBrush="#243447" BorderThickness="1" CornerRadius="14" Padding="11,5" Margin="0,0,8,0">
+                    <TextBlock x:Name="LiveCarsText" Text="LIVE CARS: --" FontSize="11.5" FontWeight="Bold" Foreground="#38BDF8"/>
+                </Border>
+                <Border x:Name="StatusPill" Background="#1E1B14" BorderBrush="#4B3B18" BorderThickness="1" CornerRadius="14" Padding="11,5" Margin="0,0,8,0">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource AccentAmber}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                        <TextBlock x:Name="StatusPillText" Text="WAITING FOR ACE" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentAmber}"/>
+                    </StackPanel>
+                </Border>
+                <Button Content="EXE" ToolTip="Select AssettoCorsaEVO.exe manually" Style="{StaticResource SecondaryButton}" Padding="9,5" FontSize="11" Click="BrowseExe_Click"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- PRESETS BAR -->
+        <Grid Grid.Row="1" Margin="0,0,0,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="PRESETS" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMuted}" Margin="0,0,0,8"/>
+            <UniformGrid x:Name="PresetsGrid" Grid.Row="1" Columns="5" Rows="1"/>
+        </Grid>
+
+        <!-- ESSENTIAL CONTROLS CARD -->
+        <Border Grid.Row="2" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="20,16" Margin="0,0,0,16">
+            <StackPanel VerticalAlignment="Center">
+                <!-- Target Live Cars -->
+                <Grid Margin="0,0,0,4">
+                    <TextBlock Text="Target Live Cars" FontSize="13.5" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="StressCarsVal" Text="80 cars" FontSize="14" FontWeight="Bold" Foreground="{StaticResource AccentRedHover}" HorizontalAlignment="Right"/>
+                </Grid>
+                <Slider x:Name="StressCarsSlider" Minimum="0" Maximum="125" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="Slider_Changed"/>
+                <TextBlock Text="0 = Stock Kunos (~20 cars). 1–125 = live traffic target (ACE engine max: 128 awareness slots)."
+                           FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,16"/>
+
+                <!-- Speed Variety -->
+                <Grid Margin="0,0,0,4">
+                    <TextBlock Text="Speed Variety (Overtakes &amp; Flow)" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="SpeedSpreadVal" Text="±28%" FontSize="13" FontWeight="Bold" Foreground="#60A5FA" HorizontalAlignment="Right"/>
+                </Grid>
+                <Slider x:Name="SpeedSpreadSlider" Minimum="0" Maximum="45" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="Slider_Changed"/>
+                <TextBlock Text="Creates realistic speed differences between cars so they overtake and change lanes naturally."
+                           FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,16"/>
+
+                <Separator Background="{StaticResource BorderSubtle}" Margin="0,0,0,12"/>
+
+                <!-- 4 Essential Toggles -->
+                <UniformGrid Columns="2">
+                    <CheckBox x:Name="TrafficJamModeChk" Content="Traffic Jam Mode (fast 0.05s + 150m + 12m gap)" Style="{StaticResource DarkCheckBox}" Checked="Toggle_Changed" Unchecked="Toggle_Changed"/>
+                    <CheckBox x:Name="LaneChangesChk" Content="AI Lane Changes &amp; Overtaking" Style="{StaticResource DarkCheckBox}" Checked="Toggle_Changed" Unchecked="Toggle_Changed"/>
+                    <CheckBox x:Name="TrafficRageChk" Content="Traffic Rage (Horns &amp; Headlight Flash)" Style="{StaticResource DarkCheckBox}" Checked="Toggle_Changed" Unchecked="Toggle_Changed"/>
+                    <CheckBox x:Name="DebugLogChk" Content="Live Car Counter (1/sec)" Style="{StaticResource DarkCheckBox}" Checked="Toggle_Changed" Unchecked="Toggle_Changed"/>
+                </UniformGrid>
+            </StackPanel>
+        </Border>
+
+        <!-- ACTION BAR -->
+        <Border Grid.Row="3" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14,11" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <Button x:Name="ApplyLiveBtn" Content="APPLY LIVE TO ACE" Style="{StaticResource PrimaryButton}" Click="ApplyLive_Click" Margin="0,0,12,0"/>
+                    <CheckBox x:Name="AutoApplyChk" Content="Auto-apply when ACE starts" Style="{StaticResource DarkCheckBox}" VerticalAlignment="Center" IsChecked="True"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <Button x:Name="ClearTrafficBtn" Content="Clear / Respawn" Style="{StaticResource SecondaryButton}" Click="ClearTraffic_Click" Margin="0,0,8,0"/>
+                    <Button x:Name="LaunchAceBtn" Content="Launch via Steam" Style="{StaticResource SecondaryButton}" Click="LaunchAce_Click" Margin="0,0,8,0"/>
+                    <Button Content="Reset Stock" Style="{StaticResource SecondaryButton}" Click="ResetStock_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- STATUS FOOTER -->
+        <Grid Grid.Row="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="FooterStatus" Text="Ready. Pick a preset and click Apply Live." FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Grid.Column="1" Text="Single Player Free Roam Only" FontSize="11" Foreground="{StaticResource TextMuted}" Margin="12,0,0,0"/>
+        </Grid>
+    </Grid>
+</Window>
