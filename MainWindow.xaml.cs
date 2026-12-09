@@ -13,7 +13,8 @@ namespace AceTraffic;
 
 public partial class MainWindow : Window
 {
-    private static readonly double[] SpeedSteps = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5];
+    private static readonly double[] CountrySpeedSteps = [1.0, 1.25, 1.5, 1.75, 2.0];
+    private static readonly double[] HighwayBoostSteps = [1.0, 1.5, 2.0, 2.5, 3.0];
     private readonly DispatcherTimer _pollTimer;
     private ScanResult? _scan;
     private AceMemoryBridge.AttachedProcessInfo? _attached;
@@ -170,7 +171,8 @@ public partial class MainWindow : Window
         try
         {
             StressCarsSlider.Value = Math.Clamp(p.StressCars, 0, 125);
-            SpeedMulSlider.Value = SpeedToIndex(p.SpeedMultiplier);
+            SpeedMulSlider.Value = NearestIndex(CountrySpeedSteps, p.SpeedMultiplier);
+            HighwayBoostSlider.Value = NearestIndex(HighwayBoostSteps, p.HighwayBoost);
             SpeedSpreadSlider.Value = Math.Round(p.SpeedSpread * 100.0);
 
             TrafficJamModeChk.IsChecked = p.FastSpawnFill || p.TightSpawnSpacing;
@@ -198,7 +200,8 @@ public partial class MainWindow : Window
 
         _current.FastSpawnFill = jamMode && target > 0;
         _current.TightSpawnSpacing = jamMode && target > 0;
-        _current.SpeedMultiplier = SpeedSteps[Math.Clamp((int)Math.Round(SpeedMulSlider.Value), 0, SpeedSteps.Length - 1)];
+        _current.SpeedMultiplier = CountrySpeedSteps[Math.Clamp((int)Math.Round(SpeedMulSlider.Value), 0, CountrySpeedSteps.Length - 1)];
+        _current.HighwayBoost = HighwayBoostSteps[Math.Clamp((int)Math.Round(HighwayBoostSlider.Value), 0, HighwayBoostSteps.Length - 1)];
         _current.SpeedSpread = Math.Round(SpeedSpreadSlider.Value / 100.0, 2);
 
         _current.SpawnBoost = true;
@@ -209,13 +212,13 @@ public partial class MainWindow : Window
         _current.DebugLog = DebugLogChk.IsChecked == true;
     }
 
-    private static int SpeedToIndex(double mul)
+    private static int NearestIndex(double[] steps, double val)
     {
         int best = 0;
         double bestDiff = double.MaxValue;
-        for (int i = 0; i < SpeedSteps.Length; i++)
+        for (int i = 0; i < steps.Length; i++)
         {
-            double d = Math.Abs(SpeedSteps[i] - mul);
+            double d = Math.Abs(steps[i] - val);
             if (d < bestDiff) { bestDiff = d; best = i; }
         }
         return best;
@@ -226,15 +229,24 @@ public partial class MainWindow : Window
         int stress = (int)Math.Round(StressCarsSlider.Value);
         StressCarsVal.Text = stress == 0 ? "STOCK (~20)" : $"{stress} cars";
 
-        double mul = SpeedSteps[Math.Clamp((int)Math.Round(SpeedMulSlider.Value), 0, SpeedSteps.Length - 1)];
+        double mul = CountrySpeedSteps[Math.Clamp((int)Math.Round(SpeedMulSlider.Value), 0, CountrySpeedSteps.Length - 1)];
         SpeedMulVal.Text = mul switch
         {
             <= 1.01 => "1.0x (Stock)",
-            <= 1.30 => "1.25x (+25%)",
-            <= 1.55 => "1.5x (Lively)",
+            <= 1.30 => "1.25x (Lively)",
+            <= 1.55 => "1.5x (Brisk)",
             <= 1.80 => "1.75x (Fast)",
-            <= 2.05 => "2.0x (Autobahn)",
-            _ => "2.5x (Max Speed)"
+            _ => "2.0x (Max)"
+        };
+
+        double hw = HighwayBoostSteps[Math.Clamp((int)Math.Round(HighwayBoostSlider.Value), 0, HighwayBoostSteps.Length - 1)];
+        HighwayBoostVal.Text = hw switch
+        {
+            <= 1.01 => "1.0x (Stock)",
+            <= 1.60 => "1.5x (Fast)",
+            <= 2.10 => "2.0x (Autobahn)",
+            <= 2.60 => "2.5x (Fast Autobahn)",
+            _ => "3.0x (Max Autobahn)"
         };
 
         int spread = (int)Math.Round(SpeedSpreadSlider.Value);
@@ -282,7 +294,7 @@ public partial class MainWindow : Window
             _lastAppliedSpeedMul = _current.SpeedMultiplier;
             string prefix = isAuto ? "Auto-applied" : "Applied live";
             string jamTag = _current.TightSpawnSpacing ? " | Traffic Jam ON" : "";
-            string spdTag = _current.SpeedMultiplier > 1.01 ? $" | {_current.SpeedMultiplier:0.##}x speed" : "";
+            string spdTag = $" | Country {_current.SpeedMultiplier:0.##}x / Hwy {_current.HighwayBoost:0.##}x";
             string targetTag = res.VerifiedStressCars == 0 ? "Stock" : $"{res.VerifiedStressCars} cars";
             SetStatus($"{prefix} to PID {_attached.Pid}: {targetTag}{spdTag}{jamTag}.");
         }

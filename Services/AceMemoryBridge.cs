@@ -31,6 +31,14 @@ public sealed class AceMemoryBridge
     private static readonly byte[] CloseSpawnOriginal = [0x49, 0x0F, 0x44, 0xC3]; // cmove rax, r11
     private static readonly byte[] TightSpacingOriginal = [0xC5, 0x7A, 0x10, 0x8D, 0xE0, 0x00, 0x00, 0x00]; // vmovss xmm9, [rbp+0xe0]
     private static readonly byte[] SpeedMulOriginal = [0xC5, 0xE2, 0x59, 0x8D, 0xC0, 0x00, 0x00, 0x00];     // vmulss xmm1, xmm3, [rbp+0xc0]
+    private static readonly byte[] HighwayRatioOriginal =
+    [
+        0xC5, 0xFA, 0x10, 0x48, 0x20,
+        0xC4, 0xC1, 0x78, 0x2F, 0xC8,
+        0x76, 0x09,
+        0xC5, 0xFA, 0x10, 0x40, 0x30,
+        0xC5, 0xFA, 0x5E, 0xF9
+    ];
     private static readonly byte[] DespawnJbOriginal = [0x72, 0x0A];
     private static readonly byte[] Nop2 = [0x90, 0x90];
     private static readonly byte[] Nop4 = [0x90, 0x90, 0x90, 0x90];
@@ -200,7 +208,7 @@ public sealed class AceMemoryBridge
                 ApplyCodePatch(handle, proc.BaseAddress, scan.TightSpacingPatchRva, TightSpacingOriginal, BuildTightSpacingPatch(scan), profile.TightSpawnSpacing);
             }
 
-            // Apply or restore Traffic Speed Multiplier (1.0x = original, 1.25x..2.5x = .rdata float)
+            // Apply or restore Country Road Speed Multiplier (1.0x = original, 1.25x..2.0x = .rdata float)
             if (scan.SpeedMulPatchRva > 0)
             {
                 string key = FormatSpeedKey(profile.SpeedMultiplier);
@@ -211,6 +219,20 @@ public sealed class AceMemoryBridge
                 else
                 {
                     ApplySpeedPatch(handle, proc.BaseAddress, scan.SpeedMulPatchRva, SpeedMulOriginal);
+                }
+            }
+
+            // Apply or restore Multi-Lane Highway Boost (1.0x = original, 1.5x..3.0x = .rdata float)
+            if (scan.HighwayRatioPatchRva > 0)
+            {
+                string hwKey = FormatSpeedKey(profile.HighwayBoost);
+                if (hwKey != "1.0" && scan.SpeedFloatRvas.TryGetValue(hwKey, out long hwFloatRva) && hwFloatRva > 0)
+                {
+                    ApplyHighwayPatch(handle, proc.BaseAddress, scan.HighwayRatioPatchRva, BuildHighwayPatch(scan.HighwayRatioPatchRva, hwFloatRva));
+                }
+                else
+                {
+                    ApplyHighwayPatch(handle, proc.BaseAddress, scan.HighwayRatioPatchRva, HighwayRatioOriginal);
                 }
             }
 
@@ -370,8 +392,38 @@ public sealed class AceMemoryBridge
         <= 1.62 => "1.5",
         <= 1.87 => "1.75",
         <= 2.25 => "2.0",
-        _ => "2.5"
+        <= 2.75 => "2.5",
+        _ => "3.0"
     };
+
+    private static byte[] BuildHighwayPatch(long patchRva, long floatRva)
+    {
+        // vmovss xmm7, dword ptr [rip + disp32] -> C5 FA 10 3D <disp32> (8 bytes) + 13 NOPs = 21 bytes
+        int disp = (int)(floatRva - (patchRva + 8));
+        byte[] patch = new byte[21];
+        patch[0] = 0xC5; patch[1] = 0xFA; patch[2] = 0x10; patch[3] = 0x3D;
+        BinaryPrimitives.WriteInt32LittleEndian(patch.AsSpan(4, 4), disp);
+        for (int i = 8; i < 21; i++) patch[i] = 0x90;
+        return patch;
+    }
+
+    private static void ApplyHighwayPatch(IntPtr handle, IntPtr baseAddr, long rva, byte[] desired)
+    {
+        var addr = IntPtr.Add(baseAddr, (int)rva);
+        byte[] cur = new byte[21];
+        if (!ReadProcessMemory(handle, addr, cur, 21, out _)) return;
+        bool isOriginal = cur.SequenceEqual(HighwayRatioOriginal);
+        bool isPatched = cur[0] == 0xC5 && cur[1] == 0xFA && cur[2] == 0x10 && cur[3] == 0x3D && cur[8] == 0x90;
+        if (!isOriginal && !isPatched) return;
+        if (!cur.SequenceEqual(desired))
+        {
+            if (VirtualProtectEx(handle, addr, (UIntPtr)21, PAGE_EXECUTE_READWRITE, out uint oldProt))
+            {
+                WriteProcessMemory(handle, addr, desired, 21, out _);
+                VirtualProtectEx(handle, addr, (UIntPtr)21, oldProt, out _);
+            }
+        }
+    }
 
     private static byte[] BuildSpeedMulPatch(long patchRva, long floatRva)
     {

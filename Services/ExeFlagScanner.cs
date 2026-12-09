@@ -103,7 +103,8 @@ public sealed class ExeFlagScanner
                     cached.TightSpacingPatchRva > 0 &&
                     cached.Float12Rva > 0 &&
                     cached.SpeedMulPatchRva > 0 &&
-                    cached.SpeedFloatRvas.Count >= 5 &&
+                    cached.HighwayRatioPatchRva > 0 &&
+                    cached.SpeedFloatRvas.Count >= 6 &&
                     cached.DespawnTriggerRva > 0 &&
                     cached.DebugLogLevelPatchRva > 0)
                 {
@@ -313,10 +314,31 @@ public sealed class ExeFlagScanner
             result.SpeedMulPatchRva = (long)(speedVa - imageBase);
         }
 
-        foreach (var (key, val) in new (string, float)[] { ("1.25", 1.25f), ("1.5", 1.5f), ("1.75", 1.75f), ("2.0", 2.0f), ("2.5", 2.5f) })
+        foreach (var (key, val) in new (string, float)[] { ("1.25", 1.25f), ("1.5", 1.5f), ("1.75", 1.75f), ("2.0", 2.0f), ("2.5", 2.5f), ("3.0", 3.0f) })
         {
             long rva = FindAlignedFloatRva(exe, rdataSec, imageBase, sections, val);
             if (rva > 0) result.SpeedFloatRvas[key] = rva;
+        }
+
+        // Locate Multi-Lane Highway ratio block (21 bytes starting at +9):
+        //   49 8B 45 18       mov rax, [r13+0x18]
+        //   3B 78 34          cmp edi, [rax+0x34] (multi_lane_threshold)
+        //   7C 15             jl +0x15 (country road -> skip)
+        //   C5 FA 10 48 20 .. vmovss xmm1, [rax+0x20] .. vdivss xmm7, xmm0, xmm1 (21 bytes)
+        byte[] hwSig =
+        [
+            0x49, 0x8B, 0x45, 0x18, 0x3B, 0x78, 0x34, 0x7C, 0x15,
+            0xC5, 0xFA, 0x10, 0x48, 0x20,
+            0xC4, 0xC1, 0x78, 0x2F, 0xC8,
+            0x76, 0x09,
+            0xC5, 0xFA, 0x10, 0x40, 0x30,
+            0xC5, 0xFA, 0x5E, 0xF9
+        ];
+        int hwIdx = IndexOf(exe, hwSig, (int)textSec.RawAddress, (int)textSec.RawSize);
+        if (hwIdx >= 0)
+        {
+            ulong hwVa = RawToVa((uint)(hwIdx + 9), imageBase, sections);
+            result.HighwayRatioPatchRva = (long)(hwVa - imageBase);
         }
 
         // Locate SpawnLog level (`mov r8d, 1` shortly before LEA of "Spawning new car at {}, current car count {}")
