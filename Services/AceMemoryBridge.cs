@@ -30,6 +30,7 @@ public sealed class AceMemoryBridge
     private static readonly byte[] FastSpawnOriginal = [0x41, 0x0F, 0x44, 0xC0]; // cmove eax, r8d
     private static readonly byte[] CloseSpawnOriginal = [0x49, 0x0F, 0x44, 0xC3]; // cmove rax, r11
     private static readonly byte[] TightSpacingOriginal = [0xC5, 0x7A, 0x10, 0x8D, 0xE0, 0x00, 0x00, 0x00]; // vmovss xmm9, [rbp+0xe0]
+    private static readonly byte[] SpeedMulOriginal = [0xC5, 0xE2, 0x59, 0x8D, 0xC0, 0x00, 0x00, 0x00];     // vmulss xmm1, xmm3, [rbp+0xc0]
     private static readonly byte[] DespawnJbOriginal = [0x72, 0x0A];
     private static readonly byte[] Nop2 = [0x90, 0x90];
     private static readonly byte[] Nop4 = [0x90, 0x90, 0x90, 0x90];
@@ -199,6 +200,20 @@ public sealed class AceMemoryBridge
                 ApplyCodePatch(handle, proc.BaseAddress, scan.TightSpacingPatchRva, TightSpacingOriginal, BuildTightSpacingPatch(scan), profile.TightSpawnSpacing);
             }
 
+            // Apply or restore Traffic Speed Multiplier (1.0x = original, 1.25x..2.5x = .rdata float)
+            if (scan.SpeedMulPatchRva > 0)
+            {
+                string key = FormatSpeedKey(profile.SpeedMultiplier);
+                if (key != "1.0" && scan.SpeedFloatRvas.TryGetValue(key, out long floatRva) && floatRva > 0)
+                {
+                    ApplySpeedPatch(handle, proc.BaseAddress, scan.SpeedMulPatchRva, BuildSpeedMulPatch(scan.SpeedMulPatchRva, floatRva));
+                }
+                else
+                {
+                    ApplySpeedPatch(handle, proc.BaseAddress, scan.SpeedMulPatchRva, SpeedMulOriginal);
+                }
+            }
+
             // Apply or restore DumpDebugLog level patch (debug=1 -> info=2) for 1/sec LIVE CARS counter
             // Always restore SpawnLog to original debug level so log file stays lightweight
             ApplyCodePatch(handle, proc.BaseAddress, scan.DebugLogLevelPatchRva, DebugLogOriginal, DebugLogInfo, profile.DebugLog);
@@ -346,6 +361,43 @@ public sealed class AceMemoryBridge
         catch { }
 
         return null;
+    }
+
+    private static string FormatSpeedKey(double mul) => mul switch
+    {
+        <= 1.12 => "1.0",
+        <= 1.37 => "1.25",
+        <= 1.62 => "1.5",
+        <= 1.87 => "1.75",
+        <= 2.25 => "2.0",
+        _ => "2.5"
+    };
+
+    private static byte[] BuildSpeedMulPatch(long patchRva, long floatRva)
+    {
+        // vmulss xmm1, xmm3, dword ptr [rip + disp32] -> C5 E2 59 0D <disp32> (8 bytes)
+        int disp = (int)(floatRva - (patchRva + 8));
+        byte[] patch = [0xC5, 0xE2, 0x59, 0x0D, 0, 0, 0, 0];
+        BinaryPrimitives.WriteInt32LittleEndian(patch.AsSpan(4, 4), disp);
+        return patch;
+    }
+
+    private static void ApplySpeedPatch(IntPtr handle, IntPtr baseAddr, long rva, byte[] desired)
+    {
+        var addr = IntPtr.Add(baseAddr, (int)rva);
+        byte[] cur = new byte[8];
+        if (!ReadProcessMemory(handle, addr, cur, 8, out _)) return;
+        // Validate prefix is either original (C5 E2 59 8D) or patched (C5 E2 59 0D)
+        if (cur[0] != 0xC5 || cur[1] != 0xE2 || cur[2] != 0x59 || (cur[3] != 0x8D && cur[3] != 0x0D))
+            return;
+        if (!cur.SequenceEqual(desired))
+        {
+            if (VirtualProtectEx(handle, addr, (UIntPtr)8, PAGE_EXECUTE_READWRITE, out uint oldProt))
+            {
+                WriteProcessMemory(handle, addr, desired, 8, out _);
+                VirtualProtectEx(handle, addr, (UIntPtr)8, oldProt, out _);
+            }
+        }
     }
 
     private static byte[] BuildTightSpacingPatch(ScanResult scan)

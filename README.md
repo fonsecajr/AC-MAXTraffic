@@ -47,7 +47,10 @@ During live testing, simply raising `traffic_stress_cars` was **not enough** to 
 3. **Tight Spawn Spacing (`12 m` minimum separation)**
    - Inside `TrafficSpawner::Spawn`, candidate spawn points are rejected if any existing car is within a large separation threshold (`Tried but failed to spawn car`). On typical Eifel roads, once 20–55 cars are present, nearly every spawn attempt fails.
    - Redirecting that threshold to an existing `12.0f` constant in `.rdata` (12 meters ≈ 2.5 car lengths — zero code cave needed, 100% reversible) prevents overlapping spawns while allowing **100–125 cars** to pack into a genuine traffic jam.
-4. **Native Clear / Respawn (for switching to lower presets)**
+4. **Traffic Cruise Speed (`1.0x` → `2.5x`)**
+   - Stock ACE traffic cruises very slowly on both country roads and multi-lane highways (`average_speed_multi_lane` defaults to just **50 km/h**).
+   - Inside `TrafficSpawner::Spawn`, each vehicle's `speed_factor` is multiplied by a base factor (`1.0`). Redirecting that 8-byte `vmulss` instruction to native `.rdata` float constants (`1.25f`, `1.5f`, `1.75f`, `2.0f`, `2.5f` — zero code cave, 100% reversible) scales AI cruise speed on both highways and country roads while preserving `Speed Variety` for natural overtaking.
+5. **Native Clear / Respawn (for switching to lower presets or new speeds)**
    - ACE only despawns existing cars once you drive farther than `despawn_radius` from them. Switching from `125` down to `50` or `Stock` therefore leaves already-spawned cars on the road around you.
    - The **Clear / Respawn** button (also triggered automatically when switching to a lower preset or clicking **Reset Stock**) pulses the native `despawn_radius` branch for ~250 ms — letting ACE cleanly despawn all existing cars through its own code path (properly freeing awareness slots, physics, meshes, and audio) and immediately respawn at the new target.
 

@@ -41,6 +41,8 @@ public sealed class ScanResult
     public long CloseSpawnPatchRva { get; set; }     // RVA of `cmove rax, r11` (49 0F 44 C3) to keep 150m min spawn radius
     public long TightSpacingPatchRva { get; set; }   // RVA of `vmovss xmm9, [rbp+0xe0]` (C5 7A 10 8D E0 00 00 00)
     public long Float12Rva { get; set; }             // RVA of 12.0f constant in .rdata
+    public long SpeedMulPatchRva { get; set; }       // RVA of `vmulss xmm1, xmm3, [rbp+0xc0]` (C5 E2 59 8D C0 00 00 00)
+    public Dictionary<string, long> SpeedFloatRvas { get; set; } = new(); // "1.25", "1.5", "1.75", "2.0", "2.5" -> .rdata RVA
     public long DespawnTriggerRva { get; set; }      // RVA of `jb` (72 0A) in despawn_radius check
     public long DebugLogLevelPatchRva { get; set; }  // RVA of `mov r8d, 1` (41 B8 01 00 00 00) in DumpDebugLog
     public long SpawnLogLevelPatchRva { get; set; }  // RVA of `mov r8d, 1` (41 B8 01 00 00 00) for Spawning/Failed log
@@ -59,6 +61,7 @@ public sealed class TrafficProfile
     public int MinLocalCars { get; set; } = 0;          // Floor for local road cap
     public bool FastSpawnFill { get; set; } = true;     // Keep 0.05s spawn rate + 150m min radius until full
     public bool TightSpawnSpacing { get; set; } = true; // 12m min spacing between spawned cars (Traffic Jam mode)
+    public double SpeedMultiplier { get; set; } = 1.5;  // 1.0 (Stock), 1.25, 1.5, 1.75, 2.0, 2.5
 
     // Behavior & immersion
     public bool SpawnBoost { get; set; } = true;

@@ -102,6 +102,8 @@ public sealed class ExeFlagScanner
                     cached.CloseSpawnPatchRva > 0 &&
                     cached.TightSpacingPatchRva > 0 &&
                     cached.Float12Rva > 0 &&
+                    cached.SpeedMulPatchRva > 0 &&
+                    cached.SpeedFloatRvas.Count >= 5 &&
                     cached.DespawnTriggerRva > 0 &&
                     cached.DebugLogLevelPatchRva > 0)
                 {
@@ -296,18 +298,25 @@ public sealed class ExeFlagScanner
             result.DespawnTriggerRva = (long)(despawnVa - imageBase);
         }
 
-        // Find 4-byte aligned 12.0f (0x41400000) constant in .rdata for TightSpawnSpacing
-        byte[] f12Bytes = [0x00, 0x00, 0x40, 0x41];
-        int rdataStart = (int)rdataSec.RawAddress;
-        int rdataEnd = rdataStart + (int)rdataSec.RawSize - 4;
-        for (int i = (rdataStart + 3) & ~3; i < rdataEnd; i += 4)
+        // Find 4-byte aligned float constants in .rdata (12.0f for spacing + 1.25..2.5f for Traffic Speed)
+        result.Float12Rva = FindAlignedFloatRva(exe, rdataSec, imageBase, sections, 12.0f);
+
+        // Locate SpeedFactor multiplier (`vmulss xmm1, xmm3, [rbp+0xc0]` inside TrafficSpawner::Spawn):
+        //   C5 FA 58 DE              vaddss xmm3, xmm0, xmm6
+        //   C5 E2 59 8D C0 00 00 00  vmulss xmm1, xmm3, [rbp+0xc0] <-- +4 bytes
+        //   C5 FA 11 8F              vmovss [rdi+0xd4], xmm1
+        byte[] speedSig = [0xC5, 0xFA, 0x58, 0xDE, 0xC5, 0xE2, 0x59, 0x8D, 0xC0, 0x00, 0x00, 0x00, 0xC5, 0xFA, 0x11, 0x8F];
+        int speedIdx = IndexOf(exe, speedSig, (int)textSec.RawAddress, (int)textSec.RawSize);
+        if (speedIdx >= 0)
         {
-            if (exe[i] == f12Bytes[0] && exe[i + 1] == f12Bytes[1] && exe[i + 2] == f12Bytes[2] && exe[i + 3] == f12Bytes[3])
-            {
-                ulong f12Va = RawToVa((uint)i, imageBase, sections);
-                result.Float12Rva = (long)(f12Va - imageBase);
-                break;
-            }
+            ulong speedVa = RawToVa((uint)(speedIdx + 4), imageBase, sections);
+            result.SpeedMulPatchRva = (long)(speedVa - imageBase);
+        }
+
+        foreach (var (key, val) in new (string, float)[] { ("1.25", 1.25f), ("1.5", 1.5f), ("1.75", 1.75f), ("2.0", 2.0f), ("2.5", 2.5f) })
+        {
+            long rva = FindAlignedFloatRva(exe, rdataSec, imageBase, sections, val);
+            if (rva > 0) result.SpeedFloatRvas[key] = rva;
         }
 
         // Locate SpawnLog level (`mov r8d, 1` shortly before LEA of "Spawning new car at {}, current car count {}")
@@ -429,6 +438,23 @@ public sealed class ExeFlagScanner
         int end = Array.IndexOf(exe, (byte)0, raw.Value);
         if (end < 0) end = exe.Length;
         return Encoding.UTF8.GetString(exe, raw.Value, end - raw.Value);
+    }
+
+    private static long FindAlignedFloatRva(byte[] exe, PeSection rdataSec, ulong imageBase, List<PeSection> sections, float value)
+    {
+        Span<byte> fb = stackalloc byte[4];
+        BinaryPrimitives.WriteSingleLittleEndian(fb, value);
+        int start = ((int)rdataSec.RawAddress + 3) & ~3;
+        int end = (int)rdataSec.RawAddress + (int)rdataSec.RawSize - 4;
+        for (int i = start; i < end; i += 4)
+        {
+            if (exe[i] == fb[0] && exe[i + 1] == fb[1] && exe[i + 2] == fb[2] && exe[i + 3] == fb[3])
+            {
+                ulong va = RawToVa((uint)i, imageBase, sections);
+                return (long)(va - imageBase);
+            }
+        }
+        return 0;
     }
 
     private static int IndexOf(byte[] haystack, byte[] needle, int start, int length)

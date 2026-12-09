@@ -13,12 +13,14 @@ namespace AceTraffic;
 
 public partial class MainWindow : Window
 {
+    private static readonly double[] SpeedSteps = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5];
     private readonly DispatcherTimer _pollTimer;
     private ScanResult? _scan;
     private AceMemoryBridge.AttachedProcessInfo? _attached;
     private TrafficProfile _current;
     private bool _isUpdatingUi;
     private int _lastAutoAppliedPid = -1;
+    private double _lastAppliedSpeedMul = 1.0;
 
     public MainWindow()
     {
@@ -71,6 +73,7 @@ public partial class MainWindow : Window
             btn.Click += async (_, _) =>
             {
                 int prevTarget = _current.StressCars;
+                double prevSpeed = _current.SpeedMultiplier;
                 _current = PresetStore.Clone(preset);
                 SyncUiFromProfile(_current);
                 PresetStore.SaveLast(_current);
@@ -79,7 +82,7 @@ public partial class MainWindow : Window
                 if (_attached != null && _scan != null)
                 {
                     ApplyToRunningGame();
-                    if (_current.StressCars < prevTarget || _current.StressCars == 0)
+                    if (_current.StressCars < prevTarget || _current.StressCars == 0 || Math.Abs(_current.SpeedMultiplier - prevSpeed) > 0.01)
                     {
                         await TriggerClearRespawnAsync();
                     }
@@ -167,6 +170,7 @@ public partial class MainWindow : Window
         try
         {
             StressCarsSlider.Value = Math.Clamp(p.StressCars, 0, 125);
+            SpeedMulSlider.Value = SpeedToIndex(p.SpeedMultiplier);
             SpeedSpreadSlider.Value = Math.Round(p.SpeedSpread * 100.0);
 
             TrafficJamModeChk.IsChecked = p.FastSpawnFill || p.TightSpawnSpacing;
@@ -194,6 +198,7 @@ public partial class MainWindow : Window
 
         _current.FastSpawnFill = jamMode && target > 0;
         _current.TightSpawnSpacing = jamMode && target > 0;
+        _current.SpeedMultiplier = SpeedSteps[Math.Clamp((int)Math.Round(SpeedMulSlider.Value), 0, SpeedSteps.Length - 1)];
         _current.SpeedSpread = Math.Round(SpeedSpreadSlider.Value / 100.0, 2);
 
         _current.SpawnBoost = true;
@@ -204,10 +209,33 @@ public partial class MainWindow : Window
         _current.DebugLog = DebugLogChk.IsChecked == true;
     }
 
+    private static int SpeedToIndex(double mul)
+    {
+        int best = 0;
+        double bestDiff = double.MaxValue;
+        for (int i = 0; i < SpeedSteps.Length; i++)
+        {
+            double d = Math.Abs(SpeedSteps[i] - mul);
+            if (d < bestDiff) { bestDiff = d; best = i; }
+        }
+        return best;
+    }
+
     private void UpdateValueLabels()
     {
         int stress = (int)Math.Round(StressCarsSlider.Value);
         StressCarsVal.Text = stress == 0 ? "STOCK (~20)" : $"{stress} cars";
+
+        double mul = SpeedSteps[Math.Clamp((int)Math.Round(SpeedMulSlider.Value), 0, SpeedSteps.Length - 1)];
+        SpeedMulVal.Text = mul switch
+        {
+            <= 1.01 => "1.0x (Stock)",
+            <= 1.30 => "1.25x (+25%)",
+            <= 1.55 => "1.5x (Lively)",
+            <= 1.80 => "1.75x (Fast)",
+            <= 2.05 => "2.0x (Autobahn)",
+            _ => "2.5x (Max Speed)"
+        };
 
         int spread = (int)Math.Round(SpeedSpreadSlider.Value);
         SpeedSpreadVal.Text = spread == 0 ? "OFF (Uniform)" : $"±{spread}%";
@@ -228,11 +256,16 @@ public partial class MainWindow : Window
         PresetStore.SaveLast(_current);
     }
 
-    private void ApplyLive_Click(object sender, RoutedEventArgs e)
+    private async void ApplyLive_Click(object sender, RoutedEventArgs e)
     {
         ReadUiIntoProfile();
         PresetStore.SaveLast(_current);
+        bool speedChanged = Math.Abs(_current.SpeedMultiplier - _lastAppliedSpeedMul) > 0.01;
         ApplyToRunningGame();
+        if (speedChanged && _attached != null && _scan != null)
+        {
+            await TriggerClearRespawnAsync();
+        }
     }
 
     private void ApplyToRunningGame(bool isAuto = false)
@@ -246,10 +279,12 @@ public partial class MainWindow : Window
         var res = AceMemoryBridge.ApplyLiveProfile(_attached, _scan, _current);
         if (res.Success)
         {
+            _lastAppliedSpeedMul = _current.SpeedMultiplier;
             string prefix = isAuto ? "Auto-applied" : "Applied live";
             string jamTag = _current.TightSpawnSpacing ? " | Traffic Jam ON" : "";
+            string spdTag = _current.SpeedMultiplier > 1.01 ? $" | {_current.SpeedMultiplier:0.##}x speed" : "";
             string targetTag = res.VerifiedStressCars == 0 ? "Stock" : $"{res.VerifiedStressCars} cars";
-            SetStatus($"{prefix} to PID {_attached.Pid}: {targetTag}{jamTag}.");
+            SetStatus($"{prefix} to PID {_attached.Pid}: {targetTag}{spdTag}{jamTag}.");
         }
         else
         {
